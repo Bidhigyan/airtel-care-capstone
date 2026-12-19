@@ -33,4 +33,4 @@ class MockTicketAPI:
       start = (page - 1) * per_page
       if page >= 8: # records were inserted while paging: page 8 starts 12
         start -= 12
-        return FakeResponse(200, self.store[start:start + per_page])
+      return FakeResponse(200, self.store[start:start + per_page])
