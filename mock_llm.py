@@ -44,44 +44,44 @@ def _fault(ticket_id):
     return None
 
 def mock_extract(prompt, ticket_id, attempt):
-    msg = " ".join(prompt.split("MESSAGE:")[-1].split())
-    low = msg.lower()
-    name = re.search(r"I'm ([A-Z][a-z]+ [A-Z][a-z]+)\.", msg)
-    amt = re.search(r"INR (\d[\d,]*)", msg)
-    if any(w in low for w in ("cancel", "disconnect", "port out")):
-       issue = "cancellation"
-    elif any(w in low for w in ("charged", "bill", "refund", "recharge", "debited")):
-       issue = "billing"
-    elif any(w in low for w in ("router", "internet", "speed", "sim", "roaming", "network","signal")):
-       issue = "technical"
-    else:
-       issue = "other"
-    if any(w in low for w in ("urgent", "immediately", "today", "work from home", "this morning")):
-       urgency = "urgent"
-    elif any(w in low for w in ("no hurry", "suggestion", "whenever")):
-       urgency = "low"
-    else:
-       urgency = "normal"
-    product = next((p for k, p in (("router", "router"), ("sim", "SIM"), ("roaming", "roaming pack"),
-                                   ("fibre", "fibre")) if k in low), None)
-    out = {"reasoning": "The customer reports an issue of type %s with urgency %s." % (issue, urgency),
+   msg = " ".join(prompt.split("MESSAGE:")[-1].split())
+   low = msg.lower()
+   name = re.search(r"I'm ([A-Z][a-z]+ [A-Z][a-z]+)\.", msg)
+   amt = re.search(r"INR (\d[\d,]*)", msg)
+   if any(w in low for w in ("cancel", "disconnect", "port out")):
+      issue = "cancellation"
+   elif any(w in low for w in ("charged", "bill", "refund", "recharge", "debited")):
+      issue = "billing"
+   elif any(w in low for w in ("router", "internet", "speed", "sim", "roaming", "network","signal")):
+      issue = "technical"
+   else:
+      issue = "other"
+   if any(w in low for w in ("urgent", "immediately", "today", "work from home", "this morning")):
+      urgency = "urgent"
+   elif any(w in low for w in ("no hurry", "suggestion", "whenever")):
+      urgency = "low"
+   else:
+      urgency = "normal"
+   product = next((p for k, p in (("router", "router"), ("sim", "SIM"), ("roaming", "roaming pack"),
+                                  ("fibre", "fibre")) if k in low), None)
+   out = {"reasoning": "The customer reports an issue of type %s with urgency %s." % (issue, urgency),
            "customer_name": name.group(1) if name else None, "product": product, "issue_type":issue,
            "urgency": urgency, "refund_requested": "refund" in low,
            "amount_inr": float(amt.group(1).replace(",", "")) if amt else None}
-    fault = _fault(ticket_id)
-    if fault == "prose":
-       return "Sure! Here is the analysis of the customer message you asked for."
-    repaired = attempt > 1 and "invalid" in prompt.lower()
-    if fault and not repaired:
-        if fault == "fence":
-          return "```json\n" + json.dumps(out) + "\n```"
-        if fault == "bad_urgency":
-          out["urgency"] = "high"
-        elif fault == "missing_key":
-           del out["urgency"]
-        elif fault == "amount_text":
-           out["amount_inr"] = "INR %s" % (amt.group(1) if amt else "unknown")
-        return json.dumps(out)
+   fault = _fault(ticket_id)
+   if fault == "prose":
+      return "Sure! Here is the analysis of the customer message you asked for."
+   repaired = attempt > 1 and "invalid" in prompt.lower()
+   if fault and not repaired:
+      if fault == "fence":
+         return "```json\n" + json.dumps(out) + "\n```"
+      if fault == "bad_urgency":
+         out["urgency"] = "high"
+      elif fault == "missing_key":
+         del out["urgency"]
+      elif fault == "amount_text":
+         out["amount_inr"] = "INR %s" % (amt.group(1) if amt else "unknown")
+   return json.dumps(out)
 
 def mock_answer(prompt):
     lowp = prompt.lower()

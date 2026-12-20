@@ -16,6 +16,7 @@ from sklearn.metrics import f1_score, precision_score
 from sklearn.model_selection import StratifiedKFold, cross_validate
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.tree import DecisionTreeClassifier
+from sklearn.model_selection import cross_val_predict
 
 SEED = 42
 NUMERIC = ["tenure_months", "monthly_charges_inr", "support_calls_30d", "autopay",
@@ -167,6 +168,85 @@ def imbalance_comparison(X_train, X_test, y_train, y_test):
     with open("outputs/split_and_baseline.json", "w") as f:
         json.dump(info, f, indent=2)
 
+CONTACT_COST = 500          # rupees to contact one subscriber
+RETAIN_RATE = 0.35          # share of contacted churners we keep
+CUSTOMER_VALUE = 4800       # rupees a retained subscriber is worth
+THRESHOLDS = [round(t, 2) for t in np.arange(0.10, 0.701, 0.05)]     # 13 values
+
+
+def net_value(tp, fp, cost=CONTACT_COST):
+    return tp * RETAIN_RATE * CUSTOMER_VALUE - (tp + fp) * cost
+
+
+# ---------- Task 5: choose the threshold by money ----------
+def threshold_analysis(X_train, X_test, y_train, y_test):
+    model = make_lr().fit(X_train, y_train)
+    prob = model.predict_proba(X_test)[:, 1]
+    y = y_test.to_numpy()
+    rows = []
+    for t in THRESHOLDS:
+        contact = prob >= t                                   # contacted when probability >= threshold
+        tp = int((contact & (y == 1)).sum())
+        fp = int((contact & (y == 0)).sum())
+        fn = int((~contact & (y == 1)).sum())
+        precision = tp / (tp + fp) if tp + fp else 0.0
+        recall = tp / (tp + fn) if tp + fn else 0.0
+        f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+        rows.append((t, tp, fp, fn, round(precision, 4), round(recall, 4), round(f1, 4),
+                     net_value(tp, fp)))
+    table = pd.DataFrame(rows, columns=["threshold", "tp", "fp", "fn", "precision",
+                                        "recall", "f1", "net_value_inr"])
+    table.to_csv("outputs/threshold_table.csv", index=False)
+
+    best_money = table.loc[table["net_value_inr"].idxmax()]   # first maximum = lowest threshold
+    best_f1 = table.loc[table["f1"].idxmax()]                 # on a tie, the lower threshold
+    chosen = {"threshold": float(best_money["threshold"]),
+              "net_value_inr": float(best_money["net_value_inr"]),
+              "f1_optimal_threshold": float(best_f1["threshold"]),
+              "net_value_at_f1_optimal_inr": float(best_f1["net_value_inr"])}
+    with open("outputs/chosen_threshold.json", "w") as f:
+        json.dump(chosen, f, indent=2)
+
+    # for answer D-4: the same table with the contact cost doubled to INR 1,000
+    doubled = pd.DataFrame({"threshold": table["threshold"],
+                            "net_value_inr_cost_1000": [net_value(r.tp, r.fp, cost=1000)
+                                                        for r in table.itertuples()]})
+    doubled.to_csv("outputs/threshold_cost_doubled.csv", index=False)
+
+    print(table.to_string())
+    print(chosen)
+    print("best with doubled cost:", doubled.loc[doubled["net_value_inr_cost_1000"].idxmax()].to_dict())
+    return chosen["threshold"]
+
+
+# ---------- Task 6: read the model and score everyone ----------
+def coefficients(X, X_train, y_train):
+    model = make_lr().fit(X_train, y_train)
+    out = pd.DataFrame({"feature": X.columns, "coefficient": model[-1].coef_[0]}).round(4)
+    out.to_csv("outputs/lr_coefficients.csv", index=False)
+    print(out.to_string())
+
+
+def score_everyone(df, X, y, T):
+    cv = StratifiedKFold(5, shuffle=True, random_state=SEED)
+    prob = cross_val_predict(make_lr(), X, y, cv=cv, method="predict_proba")[:, 1]
+    oof_auc = roc_auc_score(y, prob)
+    prob = np.round(prob, 4)
+    band = np.where(prob >= T, "High", np.where(prob >= T / 2, "Medium", "Low"))
+    scores = pd.DataFrame({"subscriber_id": df["subscriber_id"],
+                           "churn_probability": prob, "risk_band": band})
+    scores.to_csv("outputs/churn_scores.csv", index=False)
+
+    counts = scores["risk_band"].value_counts()
+    rates = pd.Series(y.to_numpy()).groupby(scores["risk_band"].to_numpy()).mean()
+    summary = {"oof_roc_auc": round(float(oof_auc), 4), "threshold": T,
+               "rows_per_band": {b: int(counts.get(b, 0)) for b in ["High", "Medium", "Low"]},
+               "churn_rate_per_band": {b: round(float(rates.get(b, 0.0)), 4)
+                                       for b in ["High", "Medium", "Low"]}}
+    with open("outputs/churn_scores_summary.json", "w") as f:
+        json.dump(summary, f, indent=2)
+    print(summary)
+
 
 if __name__ == "__main__":
     os.makedirs("outputs", exist_ok=True)
@@ -178,3 +258,6 @@ if __name__ == "__main__":
     leakage_model_comparison(df, X, X_train, X_test, y_train, y_test)
     model_comparison(X_train, y_train)
     imbalance_comparison(X_train, X_test, y_train, y_test)
+    T = threshold_analysis(X_train, X_test, y_train, y_test)
+    coefficients(X, X_train, y_train)
+    score_everyone(df, X, y, T)
