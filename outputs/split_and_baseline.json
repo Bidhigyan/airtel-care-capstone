@@ -4,5 +4,7 @@
   "train_churners": 265,
   "test_churners": 66,
   "lazy_accuracy": 0.8619,
-  "lazy_recall": 0.0
+  "lazy_recall": 0.0,
+  "smote_train_rows": 3290,
+  "smote_train_churners": 1645
 }
