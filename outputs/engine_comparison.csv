@@ -1,0 +1,7 @@
+engine,query,seconds
+sqlite,q07,0.0164
+sqlite,q08,0.0765
+pandas,q07,0.0341
+pandas,q08,0.5702
+duckdb,q07,1.2751
+duckdb,q08,0.0583
