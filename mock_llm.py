@@ -20,14 +20,11 @@ def words(text):
   return [w for w in re.findall(r"[a-z0-9]+", text.lower()) if w not in STOP]
 
 def hash_embed(text, dim=256):
-  """Offline stand-in for an embedding model: a hashed bag of words, scaled to unit length.
-Each word (after stop-word removal) adds 1 to position crc32(word) % dim, so the dot product of
-two embeddings is their cosine similarity. It matches shared words, not meaning."""
-  v = np.zeros(dim)
-  for w in words(text):
-    v[zlib.crc32(w.encode("utf-8")) % dim] += 1.0
-    n = np.linalg.norm(v)
-    return v / n if n else v
+   v = np.zeros(dim)
+   for w in words(text):
+      v[zlib.crc32(w.encode("utf-8")) % dim] += 1.0
+   n = np.linalg.norm(v)
+   return v / n if n else v
 
 def _fault(ticket_id):
     n = int(ticket_id[1:])
